@@ -1,7 +1,4 @@
-import { promises as fs } from "node:fs";
-import { randomUUID } from "node:crypto";
-import os from "node:os";
-import path from "node:path";
+import { loadWatchlistFile, saveWatchlistFile } from "./watchlistFile.js";
 
 /** Maksimum saklanan sembol sayısı. */
 export const MAX_WATCHLIST_SYMBOLS = 50;
@@ -11,19 +8,51 @@ export interface WatchlistFile {
   updatedAt: string | null;
 }
 
+/**
+ * İzleme listesi deposu soyutlaması.
+ * Node/stdio varsayılan olarak dosya sistemini kullanır; Cloudflare Workers gibi
+ * kalıcı diski olmayan ortamlar KV veya bellek deposu bağlayabilir.
+ */
+export interface WatchlistBackend {
+  /** Hata mesajlarında ve araç çıktısında görünen etiket (örn. kv://FINANS_KV/watchlist). */
+  label: string;
+  load(): Promise<WatchlistFile & { invalid: boolean }>;
+  save(payload: WatchlistFile): Promise<void>;
+}
+
+let backend: WatchlistBackend | null = null;
+
+/** Aktif depoyu değiştirir; `null` dosya sistemine geri döner. */
+export function setWatchlistBackend(next: WatchlistBackend | null): void {
+  backend = next;
+}
+
+/** Aktif depoyu döner (test/hata ayıklama için). */
+export function getWatchlistBackend(): WatchlistBackend | null {
+  return backend;
+}
+
 /** Boş liste nesnesi. */
 export function emptyWatchlist(): WatchlistFile {
   return { symbols: [], updatedAt: null };
+}
+
+function processEnv(): Record<string, string | undefined> {
+  return (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env ?? {};
 }
 
 /**
  * İzleme listesi dosyasının yolu.
  * `FINANS_WATCHLIST_PATH` ile geçersiz kılınabilir (test/container için).
  */
-export function watchlistPath(env: NodeJS.ProcessEnv = process.env): string {
+export function watchlistPath(
+  env: Record<string, string | undefined> = processEnv()
+): string {
+  if (backend) return backend.label;
   const override = env.FINANS_WATCHLIST_PATH;
   if (override && override.trim()) return override.trim();
-  return path.join(os.homedir(), ".finans-mcp", "watchlist.json");
+  const home = (env.HOME || env.USERPROFILE || "").replace(/\/+$/, "");
+  return `${home}/.finans-mcp/watchlist.json`;
 }
 
 /** Sembolleri büyük harfe çevirip tekilleştirir; ilk görülen sırayı korur. */
@@ -59,15 +88,8 @@ export function parseWatchlist(raw: unknown): WatchlistFile {
 export async function loadWatchlist(
   file = watchlistPath()
 ): Promise<WatchlistFile & { invalid: boolean }> {
-  try {
-    const text = await fs.readFile(file, "utf8");
-    const parsed = parseWatchlist(JSON.parse(text));
-    return { ...parsed, invalid: false };
-  } catch (err) {
-    const code = (err as NodeJS.ErrnoException)?.code;
-    if (code === "ENOENT") return { ...emptyWatchlist(), invalid: false };
-    return { ...emptyWatchlist(), invalid: true };
-  }
+  if (backend) return backend.load();
+  return loadWatchlistFile(file);
 }
 
 /**
@@ -80,16 +102,10 @@ export async function saveWatchlist(
 ): Promise<WatchlistFile> {
   const normalized = normalizeSymbols(symbols);
   const payload: WatchlistFile = { symbols: normalized, updatedAt: new Date().toISOString() };
-  const dir = path.dirname(file);
-  await fs.mkdir(dir, { recursive: true, mode: 0o700 });
-  // Benzersiz geçici ad: aynı süreçte eşzamanlı iki kayıt birbirinin üstüne yazmasın.
-  const tmp = `${file}.${process.pid}.${randomUUID()}.tmp`;
-  try {
-    await fs.writeFile(tmp, `${JSON.stringify(payload, null, 2)}\n`, { mode: 0o600 });
-    await fs.rename(tmp, file);
-  } catch (err) {
-    await fs.rm(tmp, { force: true }).catch(() => undefined);
-    throw err;
+  if (backend) {
+    await backend.save(payload);
+    return payload;
   }
+  await saveWatchlistFile(payload, file);
   return payload;
 }

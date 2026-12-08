@@ -115,6 +115,12 @@ export const TOOL_CATALOG: CatalogEntry[] = [
     examples: ["THYAO ile GARAN'ı karşılaştır", "AAPL ve NVDA hangisi daha ucuz?"],
   },
   {
+    name: "compare_funds",
+    description:
+      "2-5 TEFAS yatırım fonunu aynı dönemde karşılaştırır: toplam getiri, yıllık volatilite, Sharpe, maksimum düşüş ve pozitif gün oranı.",
+    examples: ["GAF, ABA ve TCD fonlarını karşılaştır", "TEFAS fonları hangisi daha iyi getirdi?"],
+  },
+  {
     name: "get_bist_price",
     description: "BIST hisse senedi güncel fiyatı ve temel kotasyon bilgileri.",
     examples: ["THYAO kaç TL?", "ASELS fiyatı?"],
@@ -158,6 +164,30 @@ export const TOOL_CATALOG: CatalogEntry[] = [
     name: "get_market_indicators",
     description: "VIX, ABD tahvil faizleri (13H/5Y/10Y/30Y) ve Dolar Endeksi.",
     examples: ["Piyasa risk iştahı nasıl?"],
+  },
+  {
+    name: "get_market_breadth",
+    description:
+      "BIST piyasa genişliği: yükselen/düşen/değişmeyen hisse sayısı, ortalama değişim, 50/200 günlük ortalama ve 52 hafta zirve/dip yakınlığı.",
+    examples: ["BIST piyasa genişliği nasıl?", "Yükselen mı düşen mı hisse daha fazla?"],
+  },
+  {
+    name: "get_bist_screener",
+    description:
+      "BIST'te likit hisseleri F/K, ROE, temettü verimi, piyasa değeri, 52 hafta yükseğe uzaklık ve günlük değişime göre tarar, puanlar ve sıralar.",
+    examples: ["F/K'sı 10'dan aşağı, ROE'sı %15'in üzerinde BIST hisseler", "Zirveye yakın ve temettü verimli BIST hisseler"],
+  },
+  {
+    name: "get_bist_sector_performance",
+    description:
+      "BIST sektör endekslerinin (XU100, XBANK, XUTEK, XGMYO, XILTM vb.) dönem bazlı getirilerini hesaplar ve sıralar; en güçlü ve en zayıf sektörü gösterir.",
+    examples: ["Son 3 ayda hangi BIST sektörü öne çıktı?", "XBANK ile XUTEK arasında hangisi daha iyi getirdi?"],
+  },
+  {
+    name: "get_correlation_heatmap",
+    description:
+      "Birden fazla varlık arasındaki fiyat korelasyon matrisini hesaplar ve ısı haritası olarak döndürür; en güçlü pozitif/negatif ve düşük korelasyonlu çiftleri listeler.",
+    examples: ["THYAO, GARAN, ASELS, TUPRS, XU100.IS arası korelasyon ısı haritası", "Düşük korelasyonlu varlık çiftleri hangileri?"],
   },
   {
     name: "get_gov_bond_yields",
@@ -212,10 +242,22 @@ export const TOOL_CATALOG: CatalogEntry[] = [
     examples: ["100 THYAO + 20 AAPL portföyüm nasıl?", "Portföyümün sektör dağılımı?"],
   },
   {
+    name: "optimize_portfolio",
+    description:
+      "Modern Portföy Teorisi ile optimal varlık ağırlıklarını hesaplar: maksimum Sharpe oranı veya minimum varyans. Geçmiş getiri ve kovaryans temelli.",
+    examples: ["THYAO, GARAN, ASELS, TUPRS portföyünü optimize et", "Minimum riskli portföy ağırlıkları"],
+  },
+  {
     name: "backtest_portfolio",
     description:
       "Portföyün geçmiş performansı: toplam/yıllık getiri, volatilite, maksimum düşüş, Sharpe.",
     examples: ["100 THYAO + 20 AAPL portföyü son 1 yılda nasıl performans gösterdi?"],
+  },
+  {
+    name: "get_dca_plan",
+    description:
+      "Düzenli alım (DCA) simülasyonu: toplam yatırım, güncel değer, kâr, IRR, ortalama maliyet ve maksimum düşüş.",
+    examples: ["THYAO'ya ayda 1000 TL 3 yıl DCA nasıl olur?"],
   },
   {
     name: "get_watchlist",

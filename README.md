@@ -8,7 +8,7 @@ An open-source **Model Context Protocol (MCP)** server providing direct access t
 
 ---
 
-## 🚀 Available Tools (51 Tools)
+## 🚀 Available Tools (58 Tools)
 
 ### Currency & Exchange
 | Tool | Description | Source |
@@ -206,7 +206,7 @@ Add the following block to the file (update the path for your system):
 }
 ```
 
-Restart the Claude Desktop app. The hammer (Tools) icon in the bottom right should show **51 tools** active.
+Restart the Claude Desktop app. The hammer (Tools) icon in the bottom right should show **58 tools** active.
 
 ---
 
@@ -230,7 +230,7 @@ The repo root contains the `scripts/claude-mcp.mjs` launcher and a Claude Code-s
 
 1. `npm install && npm run build` (on first run).
 2. Run `claude` in the repo root and approve the `finans-mcp` server in the **approval** prompt on first launch.
-3. The `/mcp` panel should show `finans-mcp · 51 tools` connected.
+3. The `/mcp` panel should show `finans-mcp · 58 tools` connected.
 
 If `build/index.js` is missing, the launcher runs `npm run build` automatically, starts the server as a child process, and forwards signals. To reset approvals: `claude mcp reset-project-choices`.
 
@@ -317,6 +317,51 @@ src/
     financePrompts.ts   # Ready-made prompt templates (MCP prompts)
 scripts/smoke.mjs       # Live smoke test
 ```
+
+## ☁️ Cloudflare Workers Dağıtımı
+
+Bu MCP sunucusu Cloudflare Workers üzerinde Streamable HTTP taşıması ile çalışabilir. Bu sayede Claude Desktop, Cursor, Claude Code gibi MCP istemcileri HTTPS üzerinden bağlanabilir.
+
+### 1. Bağımlılıkları kur
+```bash
+npm install --save-dev wrangler@4.171.1
+npm run build
+```
+
+### 2. Yapılandırma
+`wrangler.jsonc` dosyası proje kökünde oluşturulmuştur:
+- `main: build/worker.js` — derlenen Worker giriş noktasıdır.
+- `compatibility_flags: ["nodejs_compat"]` — `node:fs` gibi Node API'ları için gerekli.
+- İsteğe bağlı olarak `kv_namespaces` binding'i eklenerek izleme listesi (`save_watchlist` / `get_watchlist`) kalıcı hale getirilebilir (yoksa bellekte tutulur, yeniden başlatılınca sıfırlanır).
+
+### 3. Yerel olarak test et
+```bash
+export PATH="$HOME/.nvm/versions/node/v24.18.0/bin:$PATH"
+npx wrangler dev
+```
+`http://127.0.0.1:8787/` adresinde sağlık kontrolü sayfası, `http://127.0.0.1:8787/mcp` adresinde MCP Streamable HTTP endpoint'i çalışır.
+
+### 4. Cloudflare'a dağıt
+```bash
+npm run deploy
+# ya da
+npm run build && npx wrangler deploy
+```
+Dağıtmadan önce `wrangler login` ile Cloudflare hesabınıza giriş yapmalısınız:
+```bash
+npx wrangler login
+```
+
+### 5. Güvenlik (isteğe bağlı)
+İstemci kimlik doğrulaması için bir secret tanımlayabilirsiniz:
+```bash
+npx wrangler secret put MCP_AUTH_TOKEN
+```
+Sonra isteklerde `Authorization: Bearer <token>` başlığı gönderilmelidir.
+
+Sonra MCP istemcinizi `https://<worker-adı>.workers.dev/mcp` adresine bağlayın.
+
+---
 
 ## 📄 License
 

@@ -29,7 +29,9 @@
     "format:check": "prettier --check \"src/**/*.ts\" \"scripts/**/*.mjs\"",
     "check": "npm run lint && npm run format:check && npm test",
     "prepublishOnly": "npm run check",
-    "inspector": "npx @modelcontextprotocol/inspector node build/index.js"
+    "inspector": "npx @modelcontextprotocol/inspector node build/index.js",
+    "dev:worker": "wrangler dev",
+    "deploy": "npm run build && wrangler deploy"
   },
   "keywords": [
     "mcp",
@@ -61,7 +63,8 @@
     "eslint-config-prettier": "^10.1.8",
     "prettier": "^3.9.9",
     "typescript": "^5.7.2",
-    "typescript-eslint": "^8.71.0"
+    "typescript-eslint": "^8.71.0",
+    "wrangler": "^4.171.1"
   },
   "engines": {
     "node": ">=22"

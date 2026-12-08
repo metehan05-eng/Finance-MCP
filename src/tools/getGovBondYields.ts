@@ -3,14 +3,17 @@ import { fetchWithRetry, errorResponse } from "../utils/fetchWithRetry.js";
 import { parseTrNumber, round } from "../utils/financeMath.js";
 
 const DOVIZ_10Y_URL = "https://www.doviz.com/tahvil/tr-10-yillik-tahvil";
+const DOVIZ_2Y_URL = "https://www.doviz.com/tahvil/tr-2-yillik-tahvil";
+const DOVIZ_5Y_URL = "https://www.doviz.com/tahvil/tr-5-yillik-tahvil";
 
-interface SocketValue {
+export interface SocketValue {
   key: string;
   attr: string;
   value: string;
 }
 
-function extractSocketValues(html: string): SocketValue[] {
+/** doviz.com sayfalarındaki data-socket-key/attr/value üçlülerini çıkarır. */
+export function extractSocketValues(html: string): SocketValue[] {
   const pattern = /data-socket-key="([^"]+)"[^>]*data-socket-attr="([^"]+)"[^>]*>([^<]*)/g;
   const out: SocketValue[] = [];
   let m: RegExpExecArray | null;
@@ -21,46 +24,93 @@ function extractSocketValues(html: string): SocketValue[] {
   return out;
 }
 
+export function pickValue(values: SocketValue[], key: string, attr: string): string | null {
+  return values.find((v) => v.key === key && v.attr === attr)?.value ?? null;
+}
+
+export interface BondYield {
+  yield: number | null;
+  changePct: number | null;
+  changePts: number | null;
+  asOf: string | null;
+}
+
+/** Tek bir tahvil anahtarını (TAHVIL10Y, TAHVIL, TAHVIL5Y) faiz/değişim bilgisine çevirir. */
+export function readBondYield(values: SocketValue[], key: string): BondYield {
+  return {
+    yield: round(parseTrNumber(pickValue(values, key, "s")), 2),
+    changePct: round(parseTrNumber(pickValue(values, key, "c")), 2),
+    changePts: round(parseTrNumber(pickValue(values, key, "a")), 4),
+    asOf: pickValue(values, key, "ts"),
+  };
+}
+
+export interface GovBondDeps {
+  fetchHtml: (url: string) => Promise<string>;
+}
+
+async function fetchHtml(url: string): Promise<string> {
+  const response = await fetchWithRetry(url, {
+    headers: {
+      "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36",
+      Accept: "text/html",
+    },
+  });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  return response.text();
+}
+
+export const DEFAULT_GOV_BOND_DEPS: GovBondDeps = { fetchHtml };
+
+function reasonOf(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
+
 /**
- * Türkiye devlet tahvil faizleri: 10 yıllık ve gösterge (referans) tahvil.
- * Kaynak: doviz.com (ikincil/anonim toplayıcı).
+ * Türkiye devlet tahvil faizleri: 10 yıllık, gösterge (2 yıllık) ve 5 yıllık.
+ * Kaynak: doviz.com (ikincil/anonim toplayıcı). 10Y ve gösterge farklı
+ * sayfalarda yayınlandığı için ikisi ayrı ayrı çekilir.
  */
-export function registerGetGovBondYields(server: McpServer) {
+export function registerGetGovBondYields(
+  server: McpServer,
+  deps: GovBondDeps = DEFAULT_GOV_BOND_DEPS
+) {
   server.tool(
     "get_gov_bond_yields",
-    "Türkiye 10 yıllık devlet tahvili faizini ve gösterge (referans/2 yıllık) tahvil faizini döndürür. Kaynak: doviz.com tahvil bülteni.",
+    "Türkiye 10 yıllık devlet tahvili faizini, gösterge (2 yıllık) tahvil faizini ve 5 yıllık tahvil faizini döndürür. Kaynak: doviz.com tahvil bülteni.",
     {},
     { readOnlyHint: true, openWorldHint: true },
     async () => {
       try {
-        const response = await fetchWithRetry(DOVIZ_10Y_URL, {
-          headers: {
-            "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36",
-            Accept: "text/html",
-          },
-        });
+        const [tenRes, twoRes, fiveRes] = await Promise.allSettled([
+          deps.fetchHtml(DOVIZ_10Y_URL),
+          deps.fetchHtml(DOVIZ_2Y_URL),
+          deps.fetchHtml(DOVIZ_5Y_URL),
+        ]);
 
-        if (!response.ok) {
-          return errorResponse(`Tahvil sayfasına erişilemedi (HTTP ${response.status}).`);
+        if (tenRes.status === "rejected") {
+          return errorResponse(
+            `10 yıllık tahvil sayfasına erişilemedi: ${reasonOf(tenRes.reason)}`
+          );
         }
 
-        const html = await response.text();
-        const values = extractSocketValues(html);
-
-        const getValue = (key: string, attr = "s") =>
-          values.find((v) => v.key === key && v.attr === attr)?.value ?? null;
-
-        const rate10 = getValue("TAHVIL10Y", "s");
-        const change10 = getValue("TAHVIL10Y", "c");
-        const change10Pts = getValue("TAHVIL10Y", "a");
-        const rateBench = getValue("TAHVIL", "s");
-        const changeBench = getValue("TAHVIL", "c");
-
-        const r10 = parseTrNumber(rate10);
-
-        if (r10 === null) {
-          return errorResponse("Tahvil faiz değerleri sayfadan ayrıştırılamadı.");
+        const ten = readBondYield(extractSocketValues(tenRes.value), "TAHVIL10Y");
+        if (ten.yield === null) {
+          return errorResponse("10 yıllık tahvil faizi sayfadan ayrıştırılamadı.");
         }
+
+        const two =
+          twoRes.status === "fulfilled"
+            ? readBondYield(extractSocketValues(twoRes.value), "TAHVIL")
+            : null;
+        const five =
+          fiveRes.status === "fulfilled"
+            ? readBondYield(extractSocketValues(fiveRes.value), "TAHVIL5Y")
+            : null;
+
+        const unavailable: string[] = [];
+        if (!two || two.yield === null) unavailable.push("2 yıllık gösterge tahvil");
+        if (!five || five.yield === null) unavailable.push("5 yıllık tahvil");
 
         return {
           content: [
@@ -68,11 +118,18 @@ export function registerGetGovBondYields(server: McpServer) {
               type: "text",
               text: JSON.stringify(
                 {
-                  tenYearYield: round(r10, 2),
-                  tenYearChangePct: change10 ?? null,
-                  tenYearChangePts: change10Pts ? round(parseTrNumber(change10Pts), 4) : null,
-                  benchmarkYield: rateBench ? round(parseTrNumber(rateBench), 2) : null,
-                  benchmarkChangePct: changeBench ?? null,
+                  tenYearYield: ten.yield,
+                  tenYearChangePct: ten.changePct,
+                  tenYearChangePts: ten.changePts,
+                  benchmarkYield: two?.yield ?? null,
+                  benchmarkChangePct: two?.changePct ?? null,
+                  benchmarkChangePts: two?.changePts ?? null,
+                  benchmarkTenor: "2Y",
+                  fiveYearYield: five?.yield ?? null,
+                  fiveYearChangePct: five?.changePct ?? null,
+                  fiveYearChangePts: five?.changePts ?? null,
+                  asOf: ten.asOf,
+                  unavailable,
                   unit: "% (yıllık bileşik faiz)",
                   source: "doviz.com (ikincil toplayıcı)",
                   dataNote:
@@ -85,8 +142,7 @@ export function registerGetGovBondYields(server: McpServer) {
           ],
         };
       } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err);
-        return errorResponse(`Tahvil faizi alınamadı: ${msg}`);
+        return errorResponse(`Tahvil faizi alınamadı: ${reasonOf(err)}`);
       }
     }
   );

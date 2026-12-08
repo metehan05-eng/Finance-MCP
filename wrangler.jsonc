@@ -1,0 +1,19 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "finans-mcp",
+  "main": "build/worker.js",
+  "compatibility_date": "2026-12-08",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": {
+    "enabled": true
+  }
+  // İzleme listesini kalıcı tutmak isterseniz bir KV namespace oluşturup
+  // aşağıdaki binding'i açın:
+  //
+  // "kv_namespaces": [
+  //   { "binding": "FINANS_WATCHLIST_KV", "id": "<KV_NAMESPACE_ID>" }
+  // ],
+  //
+  // Uzaktan erişimi Bearer token ile korumak için secret ekleyin:
+  //   npx wrangler secret put MCP_AUTH_TOKEN
+}
